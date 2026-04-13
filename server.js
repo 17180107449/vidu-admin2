@@ -21,17 +21,44 @@ const ADMIN = {
 let isConnected = false;
 
 async function connectDB() {
-  if (isConnected) return;
+  // 检查 mongoose 连接状态
+  if (mongoose.connection.readyState === 1) {
+    isConnected = true;
+    return;
+  }
   
   try {
-    await mongoose.connect(MONGODB_URI);
+    console.log('正在连接 MongoDB...');
+    await mongoose.connect(MONGODB_URI, {
+      serverSelectionTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      maxPoolSize: 10,
+      minPoolSize: 1,
+      connectTimeoutMS: 10000
+    });
     isConnected = true;
     console.log('MongoDB 连接成功');
   } catch (e) {
-    console.error('MongoDB 连接失败:', e);
-    process.exit(1);
+    console.error('MongoDB 连接失败:', e.message);
+    isConnected = false;
   }
 }
+
+// 监听连接事件
+mongoose.connection.on('disconnected', () => {
+  console.log('MongoDB 连接断开');
+  isConnected = false;
+});
+
+mongoose.connection.on('error', (err) => {
+  console.error('MongoDB 连接错误:', err);
+  isConnected = false;
+});
+
+mongoose.connection.on('reconnected', () => {
+  console.log('MongoDB 重新连接成功');
+  isConnected = true;
+});
 
 // 定义 Schema
 const userSchema = new mongoose.Schema({
@@ -323,7 +350,6 @@ async function start() {
   server.listen(PORT, () => {
     console.log(`服务器运行在端口 ${PORT}`);
     console.log(`管理员账号: ${ADMIN.username}`);
-    console.log(`请设置环境变量 MONGODB_URI 为你的 MongoDB Atlas 连接字符串`);
   });
 }
 
